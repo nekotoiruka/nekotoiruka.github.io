@@ -28,7 +28,7 @@ function pretty(out) {
     }
     catch {
         return out.startsWith('{') ? out.replace(/\\n/g, '\n').replace(/\\"/g, '"') : out;
-    } // 長い結果は途中で切ってあり JSON として読めないので、改行だけ戻す
+    } // 以前の記録は長い結果が途中で切れていて JSON として読めないので、改行だけ戻す
 }
 // 道具に渡したもの（{"query":"…"} など）は、項目名を出さずに中身だけを出す
 function inputText(input) {

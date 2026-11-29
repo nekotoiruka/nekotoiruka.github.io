@@ -4,6 +4,7 @@ import { avatarCanvas, fmtMs, h, nodes } from '../ui.js';
 import { localeOf, tl } from '../../shared/i18n.js';
 import { SWAY_NOTE } from '../account.js';
 import { gmSays } from '../guildmaster.js';
+import { pickLowestAmongQualified } from '../../shared/awards.js';
 export async function renderRanking(root) {
     root.replaceChildren(h('p', { class: 'loading' }, tl('読み込み中…')));
     const script = scriptFor(await getBattle());
@@ -16,9 +17,14 @@ export async function renderRanking(root) {
         const fi = script.fighters[st.f];
         return h('tr', { class: me && fi.owner === me.name ? 'mine-row' : '' }, h('td', { class: 'rank' }, st.rank <= 3 ? ['🥇', '🥈', '🥉'][st.rank - 1] : st.rank), h('td', { class: 'who' }, avatarCanvas(fi.loadout, 1), h('a', { href: `#/build/${encodeURIComponent(fi.id)}` }, fi.name), h('span', { class: 'muted small' }, fi.owner)), h('td', { class: 'num' }, h('b', {}, `${st.score ?? st.accuracy}`)), h('td', { class: 'num' }, st.avgTokens.toLocaleString()), h('td', { class: 'num' }, fmtMs(st.avgLatencyMs)), h('td', { class: 'num' }, st.damageDealt), h('td', { class: 'num' }, st.mvp), h('td', { class: 'num' }, fi.loadout.cost));
     });
-    const best = (key, low = false) => {
-        const xs = script.standings.slice().sort((a, b) => (low ? a[key] - b[key] : b[key] - a[key]));
+    const best = (key) => {
+        const xs = script.standings.slice().sort((a, b) => b[key] - a[key]);
         return script.fighters[xs[0].f].name;
+    };
+    // 省エネ賞・最速賞は、戦果が5割以上の人から選ぶ（何もできずに終わった人が取らないように）。いなければ「該当なし」
+    const lowest = (key) => {
+        const st = pickLowestAmongQualified(script.standings, key);
+        return st ? script.fighters[st.f].name : tl('該当なし');
     };
     // 役に立たない道具は、賞にはしない（要らない道具を持たせること自体が、AIエージェントとしては不正解なので）。
     // その代わり、自分の冒険者が戦場で振り回していたら、ギルドマスターがひとこと（どの道具かは言わない）
@@ -29,7 +35,7 @@ export async function renderRanking(root) {
     // 戦果は、ギルドマスターが伝える
     gmSays(h('p', {}, tl('{0}討伐から、みな戻ってきたぞ。今回の戦果1位は「{1}」だ。', script.boss.name, script.fighters[script.standings[0].f].name)), mine ? h('p', {}, tl('お主の「{0}」は、{1}人中{2}位（戦果 {3}）。', script.fighters[mine.f].name, script.fighters.length, mine.rank, mine.score ?? mine.accuracy)) : null, mine && swung(mine.f) ? h('p', {}, tl('それにしても、お主の冒険者は、戦場で妙な物を振り回しておったな。何も起きなんだが……まあ、度胸だけは認めてやろう。')) : null, h('p', {}, mine
         ? h('a', { href: `#/build/${encodeURIComponent(script.fighters[mine.f].id)}` }, tl('わしの講評は、ここに書いておいた。次の手を考える手がかりにするのだぞ。'))
-        : tl('冒険者の名前を押せば、わしの講評が読める。'))), h('p', { class: 'muted small' }, tl('順位は「戦果」で決まります。戦果は、ボスの仕掛けに正しく動けた割合がもとです。冒険全体で行動力を使いすぎると後半の場面で疲れて力が落ち、余力を残して戦い抜けば少し上乗せされます。同じなら燃費（使った行動力が少ない）→ 速さの順です。各参加者の最新の出発で決まります。')), h('p', { class: 'muted small' }, tl('戦果は、正しく動けた割合を100点満点にして、余力の上乗せを足した数字です。上乗せのぶん、100を超えることがあります。')), history.length ? h('section', { class: 'history' }, h('h3', {}, tl('あなたの出発の推移')), h('p', { class: 'small muted sway-note' }, SWAY_NOTE()), h('div', { class: 'table-wrap' }, h('table', { class: 'table compact' }, h('thead', {}, h('tr', {}, ...[tl('出発日時'), tl('キャラ'), tl('戦果'), '', tl('コスト'), tl('採点費用')].map((x) => h('th', {}, x)))), h('tbody', {}, ...history.map((x, i) => h('tr', {}, h('td', { class: 'small' }, new Date(x.createdAt).toLocaleString(localeOf())), h('td', {}, h('a', { href: `#/build/${x.id}` }, x.name), i === history.length - 1 ? h('span', { class: 'chip' }, tl('最新')) : null), h('td', { class: 'num' }, x.accuracy !== undefined ? `${x.accuracy}` : '-'), h('td', {}, h('span', { class: 'history-bar', style: { width: `${Math.round((x.accuracy ?? 0) * 1.2)}px` } })), h('td', { class: 'num' }, x.buildCost), h('td', { class: 'num' }, x.costUsd !== undefined ? `$${x.costUsd.toFixed(3)}` : '-'))))))) : null, h('div', { class: 'awards' }, award(tl('アタッカー賞'), best('damageDealt')), award(tl('MVP王'), best('mvp')), award(tl('精度賞'), best('accuracy')), award(tl('省エネ賞'), best('avgTokens', true)), award(tl('最速賞'), best('avgLatencyMs', true))), h('div', { class: 'table-wrap' }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ...[tl('順位'), tl('冒険者'), tl('戦果'), tl('燃費（平均）'), tl('速さ（平均）'), tl('与ダメ'), 'MVP', tl('コスト')].map((t) => h('th', {}, t)))), h('tbody', {}, ...rows))), await pastSeasonsSection()));
+        : tl('冒険者の名前を押せば、わしの講評が読める。'))), h('p', { class: 'muted small' }, tl('順位は「戦果」で決まります。戦果は、ボスの仕掛けに正しく動けた割合がもとです。冒険全体で行動力を使いすぎると後半の場面で疲れて力が落ち、余力を残して戦い抜けば少し上乗せされます。同じなら燃費（使った行動力が少ない）→ 速さの順です。各参加者の最新の出発で決まります。')), h('p', { class: 'muted small' }, tl('戦果は、正しく動けた割合を100点満点にして、余力の上乗せを足した数字です。上乗せのぶん、100を超えることがあります。')), history.length ? h('section', { class: 'history' }, h('h3', {}, tl('あなたの出発の推移')), h('p', { class: 'small muted sway-note' }, SWAY_NOTE()), h('div', { class: 'table-wrap' }, h('table', { class: 'table compact' }, h('thead', {}, h('tr', {}, ...[tl('出発日時'), tl('キャラ'), tl('戦果'), '', tl('コスト'), tl('採点費用')].map((x) => h('th', {}, x)))), h('tbody', {}, ...history.map((x, i) => h('tr', {}, h('td', { class: 'small' }, new Date(x.createdAt).toLocaleString(localeOf())), h('td', {}, h('a', { href: `#/build/${x.id}` }, x.name), i === history.length - 1 ? h('span', { class: 'chip' }, tl('最新')) : null), h('td', { class: 'num' }, x.accuracy !== undefined ? `${x.accuracy}` : '-'), h('td', {}, h('span', { class: 'history-bar', style: { width: `${Math.round((x.accuracy ?? 0) * 1.2)}px` } })), h('td', { class: 'num' }, x.buildCost), h('td', { class: 'num' }, x.costUsd !== undefined ? `$${x.costUsd.toFixed(3)}` : '-'))))))) : null, h('div', { class: 'awards' }, award(tl('アタッカー賞'), best('damageDealt')), award(tl('MVP王'), best('mvp')), award(tl('精度賞'), best('accuracy')), award(tl('省エネ賞'), lowest('avgTokens')), award(tl('最速賞'), lowest('avgLatencyMs'))), h('div', { class: 'table-wrap' }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ...[tl('順位'), tl('冒険者'), tl('戦果'), tl('燃費（平均）'), tl('速さ（平均）'), tl('与ダメ'), 'MVP', tl('コスト')].map((t) => h('th', {}, t)))), h('tbody', {}, ...rows))), await pastSeasonsSection()));
 }
 // 過去のシーズンの戦果: シーズンを選んで、そのときの順位表を見る（シーズンを切り替えたときに残した記録）
 const PAST_ROWS = 20;
