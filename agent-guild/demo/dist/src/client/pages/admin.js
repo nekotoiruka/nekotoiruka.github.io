@@ -4,8 +4,9 @@
 // パスワードと APIキーはサーバーの中だけにあり、この画面には「設定済みかどうか」しか届かない。
 import { demoMode, getSeason } from '../api.js';
 import { bossProblems } from '../bosshost.js';
-import { h, NO_PASSWORD_MANAGER, toast } from '../ui.js';
+import { h, NO_PASSWORD_MANAGER, svg, toast } from '../ui.js';
 import { localeOf, tl } from '../../shared/i18n.js';
+import { imageCard } from './admin-images.js';
 import { NAME_KIND_LABELS, NAME_KINDS } from '../../shared/names.js';
 const TABS = ['kaisai', 'ai', 'people', 'names'];
 const TAB_LABEL = { kaisai: () => tl('開催'), ai: () => tl('AI と費用'), people: () => tl('参加者とデータ'), names: () => tl('名前とことば') };
@@ -300,7 +301,7 @@ function kaisaiTab(d, reload) {
         }
     };
     const podCard = card(tl('表彰台の発表'), h('p', { class: 'small muted' }, tl('討伐の最後に、上位5人が表彰台に上がる演出です。参加者が少ないうちは出しません。')), h('div', { class: 'grid2' }, h('div', {}, field(tl('「現時点の全体ランキング」を出す参加者数'), podMin, tl('この人数に届くまでは出しません。0 で、3人以上いればいつでも出します。終わったシーズンの最終結果発表には関係しません')), podSave)));
-    const out = [h('div', { class: 'cols' }, h('div', {}, seasonCard), h('div', {}, planCard)), podCard];
+    const out = [h('div', { class: 'cols' }, h('div', {}, seasonCard), h('div', {}, planCard)), podCard, imageCard({ current: { label: cur.label, title: cur.title, start: cur.startedAt, end: cur.end }, history: si.history, scheduled: si.scheduled })];
     if (si.history.length)
         out.push(card(tl('過去のシーズン'), ...si.history.map((hh) => h('details', { class: 'fold' }, h('summary', {}, tl(`{0}「{1}」`, hh.label, hh.title), h('span', { class: 'small muted' }, tl(`　{0}〜{1}・参加 {2}人`, fmtLong(hh.startedAt), fmtLong(hh.endedAt), hh.participants ?? hh.top.length))), hh.top.length ? h('ol', { class: 'small' }, ...hh.top.map((x) => h('li', {}, tl(`{0}（{1}）戦果 {2}`, x.name, x.owner, x.score ?? x.accuracy)))) : h('p', { class: 'small muted' }, tl('参加者なし'))))));
     return out;
@@ -573,7 +574,7 @@ function namesTab(d, reload) {
 function loginView(done) {
     // 管理者パスワードは本当のログインの欄なので current-password のまま（#23）
     const pw = h('input', { type: 'password', name: 'password', placeholder: tl('管理者パスワード'), 'aria-label': tl('管理者パスワード'), autocomplete: 'current-password' });
-    return h('section', { class: 'card admin-login' }, h('h2', {}, tl('管理者画面')), h('p', { class: 'small muted' }, tl('サーバーの .env に設定した ADMIN_PASSWORD で入ります。パスワードはサーバーの中だけで照合され、画面やブラウザには保存されません（ログインは12時間有効）。')), h('form', { onsubmit: async (e) => {
+    return h('section', { class: 'card admin-login' }, h('h2', {}, tl('管理者画面')), h('form', { onsubmit: async (e) => {
             e.preventDefault();
             try {
                 await post('api/admin/login', { password: pw.value });
@@ -583,7 +584,12 @@ function loginView(done) {
             catch (err) {
                 toast(err.message, 'err');
             }
-        } }, pw, h('button', { class: 'btn', type: 'submit' }, tl('入る'))));
+        } }, pw, h('button', { class: 'btn btn-door', type: 'submit', 'aria-label': tl('入る'), title: tl('入る') }, doorIcon())));
+}
+// ドット絵のドア（入るボタン）。読み上げと吹き出しの名前は、ボタン側に付ける
+function doorIcon() {
+    const px = (x, y, w, hh, fill) => svg('rect', { x, y, width: w, height: hh, fill });
+    return svg('svg', { viewBox: '0 0 12 14', width: 24, height: 28, 'shape-rendering': 'crispEdges', 'aria-hidden': 'true' }, px(1, 0, 10, 14, '#ece9f6'), px(2, 1, 8, 13, '#8a5a33'), px(3, 2, 6, 4, '#a9713f'), px(3, 7, 6, 6, '#a9713f'), px(8, 7, 1, 2, '#feae34'), px(0, 13, 12, 1, '#ece9f6'));
 }
 const VERDICT = { get ok() { return tl('問題なし'); }, get ng() { return tl('出せない'); }, get review() { return tl('迷う'); } };
 const STATUS = { get ok() { return tl('見せる'); }, get ng() { return tl('伏せる'); }, get review() { return tl('確認待ち'); } };
