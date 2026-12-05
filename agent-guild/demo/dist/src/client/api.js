@@ -4,7 +4,7 @@ import { simulateBattle } from '../shared/simulate.js';
 import { caseTitleOf } from '../shared/types.js';
 import { computeStats } from '../shared/stats.js';
 import { getLang, tl } from '../shared/i18n.js';
-import { registerSeasonTools } from '../shared/catalog.js';
+import { registerSeasonTools, withCostRules } from '../shared/catalog.js';
 export let demoMode = false;
 let demoData = null;
 // 紹介ページ用: サーバーの有無にかかわらず、同梱のデモ討伐データを読む
@@ -100,12 +100,16 @@ export async function getPastSeasons() {
         return [];
     return (await req('GET', 'api/seasons/history')).items;
 }
+/** 討伐データの課題の決まり（旅の体力など）で fn を数える。戦果や順位を数える所は、どの画面から入っても同じになるようにこれを通す（#212）。
+ *  過去のシーズンの討伐データなら、そのシーズンの課題の決まりになる */
+export const withBattleRules = (d, fn) => withCostRules(d.task?.costRules, fn);
 // 参加者データから討伐の台本を作る（決定的なので何度作っても同じ）。ひとりでも討伐に出られる。
 // viewer は見ている人（連携詠唱の結果だけが、その人が唱えられたかで変わる）
 export function scriptFor(d, viewer) {
     if (!d.entrants.length)
         return null;
-    return withTheme(simulateBattle(d.entrants, d.cases, `${d.seed}:${d.entrants.map((e) => e.id).join(',')}`, 'royale', undefined, { viewer: viewer ? [...viewer] : [] }), d);
+    const seed = `${d.seed}:${d.entrants.map((e) => e.id).join(',')}`;
+    return withTheme(withBattleRules(d, () => simulateBattle(d.entrants, d.cases, seed, 'royale', undefined, { viewer: viewer ? [...viewer] : [] })), d);
 }
 // ボスの名前と色合い・場面の名前を、シーズンの募集要項から付ける
 function withTheme(sc, d) {

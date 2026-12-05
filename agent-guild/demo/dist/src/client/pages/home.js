@@ -5,7 +5,7 @@ import { demoMode, getBattle, getMe, getSeason, mySubmissions, scriptFor } from 
 import { myHero } from '../myhero.js';
 import { renderAbout } from './about.js';
 import { h, nodes } from '../ui.js';
-import { localeOf, tl } from '../../shared/i18n.js';
+import { langInfo, localeOf, setBrowserLang, tl } from '../../shared/i18n.js';
 // 締切までの残り。1日以上は日数、1日を切ったら時間・分（締切3分前でも「あと1日」と出さない）。終了日時がなければ null、過ぎていれば 0
 function timeLeft(end) {
     if (!end)
@@ -22,6 +22,8 @@ function timeLeft(end) {
 }
 const leftText = (l) => l === null ? tl('開催中') : l === 0 ? tl('最終日') : 'days' in l ? tl(`あと{0}日`, l.days) : 'hours' in l ? tl('あと{0}時間{1}分', l.hours, l.minutes) : tl('あと{0}分', l.minutes);
 const stat = (label, value, note = '') => h('div', { class: 'stat' }, h('div', { class: 'stat-label' }, label), h('div', { class: 'stat-value' }, String(value)), note ? h('div', { class: 'stat-note small muted' }, note) : null);
+// 参加と順位は言語ごとに別。ログインしていて、この言語ではまだ出発していない人に、そのことと、出発している言語に戻る案内を出す
+const langNote = (me) => h('div', { class: 'lang-note' }, h('p', {}, tl('参加と順位は、言語ごとに別です。この言語ではまだ出発していません。')), me.otherLangs?.length ? h('div', { class: 'row-gap' }, h('span', { class: 'small muted' }, tl('出発している言語に戻る:')), ...me.otherLangs.map((l) => h('button', { class: 'btn btn-small', onclick: () => setBrowserLang(l) }, langInfo(l).native))) : null);
 // --- 参加中の人のダッシュボード ---
 async function dashboard(season, me, rerender) {
     const data = await getBattle().catch(() => null);
@@ -47,7 +49,7 @@ async function dashboard(season, me, rerender) {
     return [
         h('div', { class: 'dash' }, accountBar(season, me, rerender), h('p', { class: 'eyebrow' }, tl(`{0}　討伐依頼`, season.task.season)), h('h2', {}, briefingOf(season)?.headline ?? season.task.title), h('div', { class: 'stat-row' }, stat(tl('戦果の順位'), standing ? tl(`{0}位`, standing.rank) : '—', standing ? tl(`全{0}人中・戦果 {1}`, script.fighters.length, standing.score ?? standing.accuracy) : tl('出発するとつきます')), stat(tl('今日の出発'), tl(`残り{0}回`, me.remainingToday), tl(`1日{0}回まで`, season.limits.submissionsPerDay)), season.seasonOver
             ? stat(tl('シーズン'), tl('受付終了'), nextAt ? tl('次は {0} から', nextAt) : '')
-            : stat(tl('シーズン'), leftText(left), season.seasonEnd ? tl(`〜{0}`, new Date(season.seasonEnd).toLocaleDateString(localeOf())) : '')), h('section', { class: 'card next-card' }, h('p', {}, next.text), h('div', { class: 'row-gap' }, h('a', { class: 'btn btn-primary', href: next.go }, next.label), last?.status === 'done' ? h('a', { class: 'btn', href: `#/build/${last.id}` }, tl('ギルドマスターの講評')) : null, h('a', { class: 'btn', href: '#/task' }, tl('募集要項')), season.seasonOver ? null : h('a', { class: 'btn', href: '#/ranking' }, tl('戦果')))), last ? h('p', { class: 'small muted' }, tl(`直近の出発: {0}（{1}）`, last.name, last.status === 'done' ? tl(`戦果 {0}`, last.accuracy) : last.status === 'error' ? tl(`エラー: {0}`, last.error ?? '') : tl('採点中'))) : null, last?.status === 'done' && last.newCases ? h('p', { class: 'small warn-note' }, tl('この出発のあとで、シーズンの場面が{0}つ増えました。増えた場面は0点として数えています（もう一度出発すると、増えた場面も採点されます）。', last.newCases)) : null, h('h3', {}, tl('あなたの冒険者')), h('div', { class: 'my-hero-row' }, myHero(myFighter >= 0 ? script.fighters[myFighter].loadout : null, myFighter >= 0 ? script.fighters[myFighter].name : me.name, standing ? tl('{0}位・戦果 {1}', standing.rank, standing.score ?? standing.accuracy) : ''), myFighter >= 0 ? h('div', { class: 'my-hero-go' }, h('p', { class: 'small muted' }, tl('ほかの冒険者と一緒にボスに挑む様子は、討伐の画面で見られます。')), h('a', { class: 'btn btn-primary', href: '#/arena' }, tl('討伐を見る'))) : null)),
+            : stat(tl('シーズン'), leftText(left), season.seasonEnd ? tl(`〜{0}`, new Date(season.seasonEnd).toLocaleDateString(localeOf())) : '')), h('section', { class: 'card next-card' }, h('p', {}, next.text), h('div', { class: 'row-gap' }, h('a', { class: 'btn btn-primary', href: next.go }, next.label), last?.status === 'done' ? h('a', { class: 'btn', href: `#/build/${last.id}` }, tl('ギルドマスターの講評')) : null, h('a', { class: 'btn', href: '#/task' }, tl('募集要項')), season.seasonOver ? null : h('a', { class: 'btn', href: '#/ranking' }, tl('戦果'))), !subs.length && me.otherLangs?.length ? langNote(me) : null), last ? h('p', { class: 'small muted' }, tl(`直近の出発: {0}（{1}）`, last.name, last.status === 'done' ? tl(`戦果 {0}`, last.accuracy) : last.status === 'error' ? tl(`エラー: {0}`, last.error ?? '') : tl('採点中'))) : null, last?.status === 'done' && last.newCases ? h('p', { class: 'small warn-note' }, tl('この出発のあとで、シーズンの場面が{0}つ増えました。増えた場面は0点として数えています（もう一度出発すると、増えた場面も採点されます）。', last.newCases)) : null, h('h3', {}, tl('あなたの冒険者')), h('div', { class: 'my-hero-row' }, myHero(myFighter >= 0 ? script.fighters[myFighter].loadout : null, myFighter >= 0 ? script.fighters[myFighter].name : me.name, standing ? tl('{0}位・戦果 {1}', standing.rank, standing.score ?? standing.accuracy) : ''), myFighter >= 0 ? h('div', { class: 'my-hero-go' }, h('p', { class: 'small muted' }, tl('ほかの冒険者と一緒にボスに挑む様子は、討伐の画面で見られます。')), h('a', { class: 'btn btn-primary', href: '#/arena' }, tl('討伐を見る'))) : null)),
     ];
 }
 // 締切と、次のシーズンの開始の時刻に、ホームを読み込み直す（切り替わっても「受付終了」のまま残らないように）。
@@ -89,6 +91,6 @@ export async function renderHome(root) {
         return;
     }
     // まだ参加していない人にも、紹介ページと同じ中身を見せる。参加（登録）は募集要項のページから
-    await renderAbout(root, { playUrl: '#/task', playLabel: tl('募集要項を見る') });
+    await renderAbout(root, { playUrl: '#/task', playLabel: tl('募集要項を見る'), playNote: me?.otherLangs?.length ? langNote(me) : undefined });
 }
 //# sourceMappingURL=home.js.map

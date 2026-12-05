@@ -281,4 +281,17 @@ export function applyCostRules(over) {
         r.companionMaxChars = Math.round(r.companionMaxChars * (MAIN_CHAR_FACTOR[getLang()] ?? 1) / 50) * 50;
     return COST_RULES;
 }
+/** その課題の決まりを当てて fn（同期の計算）を実行し、終わったら元の決まりに戻す。
+ *  戦果は旅の体力で変わるので、「いま当たっている決まり」に頼らず、数えるデータの課題の決まりで数える（#212） */
+export function withCostRules(over, fn) {
+    const r = rulesNow();
+    const keep = { ...r };
+    applyCostRules(over);
+    try {
+        return fn();
+    }
+    finally {
+        Object.assign(r, keep);
+    }
+}
 //# sourceMappingURL=catalog.js.map
