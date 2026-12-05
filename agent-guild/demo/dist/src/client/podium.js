@@ -18,10 +18,12 @@ export function podiumPlan(entrants, cases, mode, minDaily = PODIUM_MIN_DAILY) {
     if (n < (mode === 'final' ? PODIUM_MIN_FINAL : Math.max(PODIUM_MIN_FINAL, minDaily)))
         return null;
     // 点は順位表の戦果と同じ（%・小数1桁）
-    return seasonRanking(entrants, cases).slice(0, mode === 'final' ? 10 : 5).map(({ e, score }) => ({
-        name: e.name, team: e.loadout.team?.trim() ?? '', score: Math.round(score * 1000) / 10, look: lookOf(e.loadout), gear: { ...gearOf(e.loadout), charms: [] },
-    }));
+    return seasonRanking(entrants, cases).slice(0, mode === 'final' ? 10 : 5).map(({ e, score }) => podiumCand(e, Math.round(score * 1000) / 10));
 }
+/** 表彰台に立つ1人（score は順位表の戦果と同じ %・小数1桁） */
+export const podiumCand = (e, score) => ({
+    name: e.name, team: e.loadout.team?.trim() ?? '', score, look: lookOf(e.loadout), gear: { ...gearOf(e.loadout), charms: [] },
+});
 /** canvas に表彰台の場面を描く場面をつくる。bg は背景（ボスが消えたあとの舞台）に使う討伐の台本、revealAt は戦果1位の発表の時刻、snap は直前の画面（なめらかにつなぐため） */
 export function createPodium(canvas, bg, revealAt, cands, mode, snap, plain = false) {
     const ctx = canvas.getContext('2d');

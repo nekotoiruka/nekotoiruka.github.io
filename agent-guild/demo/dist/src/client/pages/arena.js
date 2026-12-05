@@ -8,7 +8,7 @@ import { POSITION_LABELS } from '../../shared/build.js';
 import { createPodium, podiumPlan } from '../podium.js';
 import { pickParty } from '../../shared/party.js';
 import { pickStage, restage, STAGE_ALL_MAX, STAGE_LABELS, STAGE_MAX } from '../../shared/stage.js';
-import { demoMode, getBattle, getMe, getSeason, scriptFor } from '../api.js';
+import { demoMode, getBattle, getMe, getSeason, scriptFor, withBattleRules } from '../api.js';
 import { avatarCanvas, fmtMs, h, loadoutChips, nodes, radar } from '../ui.js';
 import { setSfx, sfxEnabled } from '../sfx.js';
 import { loadRange, nextIncluded, saveRange, waveFilter } from '../playback.js';
@@ -56,12 +56,12 @@ export async function renderArena(root, initialView, past) {
         return;
     }
     // 討伐隊: あなた＋同じチームの人＋順位の近い人で最大12人（順位はシーズンの参加者全員で決まる）
-    const party = { ...data, entrants: pickParty(data.entrants, data.cases, mineIds) };
+    const party = { ...data, entrants: withBattleRules(data, () => pickParty(data.entrants, data.cases, mineIds)) };
     const partyOnly = party.entrants.length < data.entrants.length;
     // 表彰台（戦果1位の発表のあと）。デモ・LP では見せない。終わったシーズンは「最終結果発表」、開催中は参加者が十分いるときだけ「現時点の全体ランキング」
     const season = demoMode ? null : await getSeason().catch(() => null);
     const podMode = past || season?.seasonOver ? 'final' : 'daily';
-    const podCands = demoMode ? null : podiumPlan(data.entrants, data.cases, podMode, season?.podiumMinDaily);
+    const podCands = demoMode ? null : withBattleRules(data, () => podiumPlan(data.entrants, data.cases, podMode, season?.podiumMinDaily));
     const podium = podCands ? { cands: podCands, mode: podMode } : undefined;
     const royale = scriptFor(party);
     const crowded = royale.fighters.length > STAGE_MAX;
@@ -405,7 +405,7 @@ function showResults(el, s, select) {
         return h('td', { class: 'mk' }, '');
     };
     const sheet = h('details', { class: 'answer-sheet' }, h('summary', {}, tl('答え合わせ表（ウェーブごとの正誤）')), h('div', { class: 'table-wrap' }, h('table', { class: 'table compact sheet' }, h('thead', {}, h('tr', {}, h('th', {}, ''), ...s.waves.map((_, i) => h('th', { title: waveTitleFor(s.cases[s.waves[i].caseIndex], s.fighters, mineOf(s)) }, `${i + 1}`)))), h('tbody', {}, ...s.standings.map((st) => h('tr', {}, h('td', { class: 'name' }, s.fighters[st.f].name), ...s.waves.map((_, i) => mark(st.f, i))))))));
-    el.replaceChildren(h('div', { class: 'results-inner' }, h('h2', {}, tl('討伐の戦果')), gmSays(h('p', {}, tl('{0}討伐から、みな戻ってきたぞ。今回の戦果1位は「{1}」だ。', s.boss.name, s.fighters[s.standings[0].f].name)), h('p', {}, h('a', { href: '#/ranking' }, tl('順位とわしの講評は、「戦果」で確かめるがよい。')))), head, h('table', { class: 'table compact' }, h('thead', {}, h('tr', {}, ...[tl('順位'), tl('名前'), tl('戦果'), tl('燃費（平均）'), tl('速さ（平均）'), tl('与ダメ'), 'MVP'].map((t) => h('th', {}, t)))), h('tbody', {}, ...rows)), sheet));
+    el.replaceChildren(h('div', { class: 'results-inner' }, h('h2', {}, tl('討伐の戦果')), gmSays(h('p', {}, tl('{0}討伐から、みな戻ってきたぞ。今回の戦果1位は「{1}」じゃ。', s.boss.name, s.fighters[s.standings[0].f].name)), h('p', {}, h('a', { href: '#/ranking' }, tl('順位とわしの講評は、「戦果」で確かめるがよい。')))), head, h('table', { class: 'table compact' }, h('thead', {}, h('tr', {}, ...[tl('順位'), tl('名前'), tl('戦果'), tl('燃費（平均）'), tl('速さ（平均）'), tl('与ダメ'), 'MVP'].map((t) => h('th', {}, t)))), h('tbody', {}, ...rows)), sheet));
     el.classList.remove('hidden');
 }
 export { SCALE };
