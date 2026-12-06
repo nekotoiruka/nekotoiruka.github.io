@@ -3145,6 +3145,49 @@ function shoutHud(a, c) {
         ctx.restore();
     }
 }
+// 連携詠唱の本文の行の組み立て。字は縮めず、画面の幅に入りきらない節は区切りのよい所で2行にする（字幕と同じ決まり）。
+// 外す人は、途中で詰まって「…？ﾑ」が混じった並びで測る。overflow=2行でも入らない
+export function verseLayout(measure, glyphs, size, maxW) {
+    const widths = glyphs.map((ch) => measure(ch) + 1);
+    const sum = (a, b) => { let t = 0; for (let k = a; k < b; k++)
+        t += widths[k]; return t; };
+    const n = glyphs.length, total = sum(0, n);
+    if (total <= maxW || n < 2)
+        return { size, widths, rows: [{ from: 0, to: n }], overflow: total > maxW };
+    // 切れ目の候補: 空白のあと・読点や句点のあと。なければどの字の間でも（空白のない言語）
+    const soft = /^[\s、，,。！!？?：:—―]$/;
+    const all = [], nice = [];
+    for (let k = 1; k < n; k++) {
+        all.push(k);
+        if (soft.test(glyphs[k - 1]))
+            nice.push(k);
+    }
+    const fits = (k) => sum(0, k) <= maxW && sum(k, n) <= maxW;
+    const pick = (cs) => cs.filter(fits).reduce((b, k) => (b === null || Math.abs(sum(0, k) - total / 2) < Math.abs(sum(0, b) - total / 2) ? k : b), null);
+    // 区切りのよい所で、両方の行が収まるなら優先。ただし極端に偏る（片方が全体の1/4未満）なら字の間で釣り合いをとる
+    let cut = pick(nice);
+    if (cut !== null && Math.min(sum(0, cut), sum(cut, n)) < total / 4)
+        cut = null;
+    cut ??= pick(all);
+    if (cut === null) { // 2行でも入らない: 真ん中で切って、はみ出しを知らせる
+        cut = all.reduce((b, k) => (Math.abs(sum(0, k) - total / 2) < Math.abs(sum(0, b) - total / 2) ? k : b), all[0]);
+        return { size, widths, rows: [{ from: 0, to: cut }, { from: cut, to: n }], overflow: true };
+    }
+    return { size, widths, rows: [{ from: 0, to: cut }, { from: cut, to: n }], overflow: false };
+}
+function verseRows(a, c, i) {
+    const { ctx, W } = a;
+    const chars = [...(c.lines[i] ?? '……')];
+    const failing = !c.full && i === c.upto;
+    const shownN = failing ? Math.max(1, Math.floor(chars.length * 0.35)) : chars.length;
+    const glyphs = failing ? [...chars.slice(0, shownN), '…', '？', 'ﾑ'] : chars;
+    const size = chars.length > 18 ? 13 : 15;
+    ctx.save();
+    ctx.font = `${size}px ${PIXEL_FONT}`;
+    const lay = verseLayout((ch) => ctx.measureText(ch).width, glyphs, size, W - 24);
+    ctx.restore();
+    return { shownN, glyphs, ...lay };
+}
 // ---- 画面座標（字幕）: 唱えている節を、画面の下に1文字ずつ大きく。大魔法の名・「詠唱失敗…」 ----
 export function sceneHud(a) {
     if (a.scene !== 'chain' || !a.chain)
@@ -3154,8 +3197,10 @@ export function sceneHud(a) {
     // 字幕の帯（詠唱のあいだ）
     const bandEnd = c.full ? c.doneT : Math.min(c.breakT + 0.3, c.rally - 0.04);
     const bandK = win(p, c.start - 0.02, c.start) * (1 - win(p, bandEnd, bandEnd + 0.03));
+    // 本文が2行になる節は、帯を少し高くする（見出しと重ならないように）
+    const rowsNow = vn.i >= 0 ? verseRows(a, c, vn.i).rows.length : 1;
     if (bandK > 0) {
-        const y0 = H - 50;
+        const y0 = H - (rowsNow > 1 ? 66 : 50);
         ctx.save();
         ctx.globalAlpha = bandK;
         const g = ctx.createLinearGradient(0, y0, 0, H);
@@ -3180,18 +3225,17 @@ export function sceneHud(a) {
         const isMine = mineVerse(c, i);
         // 唱える人の名前と、第何節か
         const nk = failing ? 1 - win(p, c.breakT + 0.2, c.breakT + 0.26) : 1 - win(vn.k, 0.94, 1);
-        text(ctx, tl(`第{0}節　{1}{2}`, i + 1, c.names[i] ?? '', isMine ? tl(`（{0}）`, c.mineLabel) : ''), W / 2, H - 40, 8, isMine ? '#ffd166' : '#bff4ff', nk * win(vn.k, 0, 0.06));
+        text(ctx, tl(`第{0}節　{1}{2}`, i + 1, c.names[i] ?? '', isMine ? tl(`（{0}）`, c.mineLabel) : ''), W / 2, H - (rowsNow > 1 ? 50 : 40), 8, isMine ? '#ffd166' : '#bff4ff', nk * win(vn.k, 0, 0.06));
         // 本文: 1文字ずつ浮かび上がる。外す人は途中で言葉に詰まり、ちがう文字が混じって崩れ落ちる
-        const shownN = failing ? Math.max(1, Math.floor(chars.length * 0.35)) : chars.length;
-        const glyphs = failing ? [...chars.slice(0, shownN), '…', '？', 'ﾑ'] : chars;
-        const size = chars.length > 18 ? 13 : 15;
-        ctx.save();
-        ctx.font = `${size}px ${PIXEL_FONT}`;
-        const widths = glyphs.map((ch) => ctx.measureText(ch).width + 1);
-        ctx.restore();
-        const total = widths.reduce((s, x) => s + x, 0);
-        let x = W / 2 - total / 2;
+        const { shownN, glyphs, size, widths, rows } = verseRows(a, c, i);
+        const two = rows.length > 1;
+        const rowOf = (j) => rows.findIndex((r) => j >= r.from && j < r.to);
+        let x = 0;
+        const rowX = rows.map((r) => W / 2 - widths.slice(r.from, r.to).reduce((s, w) => s + w, 0) / 2);
         glyphs.forEach((ch, j) => {
+            const ri = Math.max(0, rowOf(j));
+            if (j === rows[ri].from)
+                x = rowX[ri];
             // 文字が出る瞬間（節の中の進み具合）。外す人は正しい文字を少し言ったあと、つっかえながら違う文字を足す
             const tj = failing
                 ? (j < shownN ? (j / shownN) * 0.3 : 0.3 + ((j - shownN + 1) / 3) * 0.25)
@@ -3202,7 +3246,7 @@ export function sceneHud(a) {
             if (age < 0)
                 return;
             const pop = 1 + 0.6 * (1 - clamp01(age / 0.08));
-            let yy = H - 23 - 4 * (1 - clamp01(age / 0.08)), al = clamp01(age / 0.04), rot = 0;
+            let yy = H - (two ? 33 - ri * 15 : 23) - 4 * (1 - clamp01(age / 0.08)), al = clamp01(age / 0.04), rot = 0;
             let col = j >= shownN ? '#c89aa8' : isMine ? '#ffe9a0' : '#ffffff';
             if (failing && p >= c.breakT) { // 崩れ落ちる
                 const fk = win(p, c.breakT, c.breakT + 0.2);
