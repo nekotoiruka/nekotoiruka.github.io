@@ -399,9 +399,9 @@ function synth(a, t, name, strength) {
             [72, 76, 79, 84, 88, 91].forEach((m, i) => tone(a, t + i * 0.045, { type: 'pulse25', f0: midi(m), dur: 0.2, vol: 0.06, wet: 0.35 }));
             noise(a, t, { dur: 0.55, f0: 8000, q: 0.5, vol: 0.07, type: 'highpass', attack: 0.15, wet: 0.3 });
             break;
-        case 'tool':
-            tone(a, t, { type: 'pulse25', f0: 660, f1: 990, dur: 0.07, vol: 0.12 });
-            tone(a, t + 0.06, { type: 'pulse25', f0: 1320, dur: 0.1, vol: 0.1, wet: 0.15 });
+        case 'tool': // 道具を使う: 留め金の「カチッ」＋三角波のド・ミ・ソの小さなきらめき（よく知られたゲームの音に似ないよう、四角い波の「上がる2音」はやめた）
+            noise(a, t, { type: 'highpass', f0: 5000, q: 0.7, dur: 0.03, vol: 0.25 });
+            [84, 88, 91].forEach((m, i) => tone(a, t + 0.04 + i * 0.035, { type: 'triangle', f0: midi(m), dur: 0.16, vol: 0.07, wet: 0.3 }));
             break;
         case 'hurt': // 被弾: 「うっ」
             tone(a, t, { type: 'pulse25', f0: 340, f1: 85, dur: 0.18, vol: 0.2 });
