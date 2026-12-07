@@ -827,7 +827,7 @@ export async function renderAbout(root, opts = {}) {
     if (!first)
         throw new Error(tl('デモの討伐データが読めませんでした'));
     // 見本の1人目（lp-samples/01、前衛の剣士）を「あなたが送り出した冒険者」として見せる（目印はアニメーションの中だけ）。
-    // 前衛の近接攻撃は、ボスへ駆け寄って斬りかかるので、主役として動きが大きく見える。見本の版は、1人目が戦果1位になるものを選んでいる。
+    // 前衛の近接攻撃は、ボスへ駆け寄って斬りかかるので、主役として動きが大きく見える。1人目は戦果1位でなくてよい（見本の討伐は、ぎりぎりで倒しきる流れのものを選んでいる）。
     // 連携詠唱の結果は見ている人で変わるので、その人を見る人にして流し直す
     const firstId = data.entrants[0]?.id;
     const best = Math.max(0, first.fighters.findIndex((f) => f.id === firstId));
